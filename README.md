@@ -47,4 +47,4 @@ See [PRIVACY.md](./PRIVACY.md). All data stays inside Atlassian Forge KVS with `
 
 
 #Team project : Sanjana E (sanjanae349@gmail.com)
-                Rakshitha R (rakshithag294@gmail.com)
+                and Rakshitha R (rakshithag294@gmail.com)
