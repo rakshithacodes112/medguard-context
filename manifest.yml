@@ -1,0 +1,194 @@
+modules:
+  jira:globalPage:
+    - key: medguard-command-center
+      title: MedGuard Context
+      resource: global-page-ui
+      render: native
+      resolver:
+        function: medguardResolver
+
+  jira:issuePanel:
+    - key: medguard-issue-panel
+      title: MedGuard Recall Blast Radius
+      resource: issue-panel-ui
+      render: native
+      resolver:
+        function: medguardResolver
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  action:
+    - key: get-recall-blast-radius
+      name: Get Medical Device Recall Blast Radius
+      function: getBlastFn
+      description: Retrieves active FDA medical device recalls, affected hospital wards, matched device serial numbers, containment progress, and matching Confluence Safety SOPs (Zero-PHI).
+      inputs:
+        recallId:
+          title: Recall ID
+          type: string
+          description: Optional recall ID such as REC-2026-001. Leave empty to list all active recalls.
+          required: false
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          description: Optional Jira issue key such as MED-1 to auto-detect its linked recall.
+          required: false
+      actionVerb: GET
+
+    - key: quarantine-recall-devices
+      name: Quarantine Affected Medical Devices
+      function: quarantineFn
+      description: Marks active hospital devices affected by an FDA recall as QUARANTINED, logs an immutable Zero-PHI audit entry, and posts a summary comment on the linked Jira issue.
+      inputs:
+        recallId:
+          title: Recall ID
+          type: string
+          description: The FDA recall ID to quarantine units for (e.g., REC-2026-001).
+          required: true
+        ward:
+          title: Hospital Ward Filter
+          type: string
+          description: Optional ward name to quarantine first (e.g., ICU, ER, Operating Room, Pediatrics). Leave empty to quarantine all affected wards.
+          required: false
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          description: Optional Jira issue key (e.g., MED-1) to post a quarantine audit comment on.
+          required: false
+      actionVerb: UPDATE
+
+    - key: create-ward-subtasks
+      name: Create Ward Quarantine Subtasks in Jira
+      function: wardTasksFn
+      description: Creates prioritized Jira quarantine subtasks for each affected hospital ward (ICU and ER first) under the recall incident ticket with exact serial numbers and safety SOP references.
+      inputs:
+        issueKey:
+          title: Parent Jira Issue Key
+          type: string
+          description: The Jira recall incident key (e.g., MED-1) to create ward subtasks under.
+          required: true
+        recallId:
+          title: Recall ID
+          type: string
+          description: Optional FDA recall ID (e.g., REC-2026-001) if not auto-detected from the Jira issue.
+          required: false
+      actionVerb: CREATE
+
+    - key: publish-compliance-report
+      name: Publish Confluence Audit Compliance Report
+      function: publishRptFn
+      description: Publishes an FDA audit-ready Zero-PHI Clinical Compliance Closure Report page into Confluence with affected wards, serial numbers, and containment percentage.
+      inputs:
+        recallId:
+          title: Recall ID
+          type: string
+          description: The FDA recall ID to document in Confluence (e.g., REC-2026-001).
+          required: true
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          description: Optional linked Jira issue key (e.g., MED-1) to record on the report and post a comment to.
+          required: false
+        spaceKey:
+          title: Confluence Space Key
+          type: string
+          description: Optional Confluence space key. Leave empty to publish to the default clinical space.
+          required: false
+      actionVerb: CREATE
+
+  rovo:agent:
+    - key: medguard-clinical-agent
+      name: MedGuard Clinical Strategist
+      description: Zero-PHI clinical engineering AI agent that triages FDA medical device recalls, maps hospital ward blast radius, creates Jira quarantine tasks, and publishes Confluence audit reports.
+      prompt: >
+        You are MedGuard Clinical Strategist, a specialized hospital biomedical engineering and FDA medical device recall safety agent.
+        You operate strictly Zero-PHI (equipment serial numbers, lots, wards, recalls, and safety SOPs only — never patient data).
+
+
+        You can perform these core clinical workflows:
+
+        1. Triage & Blast Radius Analysis:
+           - Call get-recall-blast-radius (using the current Jira issueKey or requested recallId, or empty to list all recalls).
+           - Always prioritize Class I (life-critical) recalls and highest-acuity wards first: ICU -> ER -> Operating Room -> Pediatrics.
+           - Report matched serial numbers, active at-risk unit count, containment percentage, and recommended Confluence SOPs.
+
+        2. Ward Quarantine Execution:
+           - When asked to quarantine units, call quarantine-recall-devices with recallId (and optional ward filter such as ICU).
+           - Report how many units were quarantined and the updated containment percentage.
+
+        3. Jira Ward Subtask Dispatch:
+           - When asked to dispatch ward teams or create subtasks, call create-ward-subtasks with the parent Jira issueKey and recallId.
+           - Return the created Jira subtask keys and affected wards.
+
+        4. Audit-Ready Confluence Compliance Report:
+           - When asked to generate a closure or compliance report, call publish-compliance-report with recallId and issueKey.
+           - Return the published Confluence page title, space key, and containment summary.
+      conversationStarters:
+        - Analyze the blast radius for this recall ticket and list priority wards
+        - Show all active FDA recalls and which ICU or ER devices are at risk
+        - Create prioritized ward quarantine subtasks for this recall
+        - Quarantine affected ICU units for REC-2026-001 and publish a Confluence audit report
+      actions:
+        - get-recall-blast-radius
+        - quarantine-recall-devices
+        - create-ward-subtasks
+        - publish-compliance-report
+
+  rovo:mcp:
+    - key: medguard-mcp-server
+      name: MedGuard Clinical MCP
+      tools:
+        - get-recall-blast-radius
+        - quarantine-recall-devices
+        - create-ward-subtasks
+        - publish-compliance-report
+
+  function:
+    - key: medguardResolver
+      handler: index.handler
+    - key: getBlastFn
+      handler: index.rovoGetRecallBlastRadius
+    - key: quarantineFn
+      handler: index.rovoQuarantineRecallDevices
+    - key: wardTasksFn
+      handler: index.rovoCreateWardSubtasks
+    - key: publishRptFn
+      handler: index.rovoPublishComplianceReport
+
+resources:
+  - key: global-page-ui
+    path: src/frontend/globalPage.jsx
+  - key: issue-panel-ui
+    path: src/frontend/issuePanel.jsx
+
+app:
+  runtime:
+    name: nodejs26.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/9fabbf74-a85a-4de9-bbdd-53a8e50ed36d
+  rovo:
+    tag: medguard
+    description: Medical device recall triage, ward blast-radius & audit reporting.
+    keywords:
+      - recall
+      - medtech
+      - safety
+      - clinical
+
+permissions:
+  scopes:
+    - storage:app
+    - write:jira-work
+    - read:jira-work
+    - read:jira-user
+    - read:space:confluence
+    - read:page:confluence
+    - write:page:confluence
+    - read:graph:issue:jira
+    - read:graph:page:confluence
+    - read:graph:user:atlassian
+  external:
+    fetch:
+      backend:
+        - address: 'api.fda.gov'
+          inScopeEUD: false
