@@ -46,5 +46,5 @@ When the FDA issues an urgent **Class I (life-critical)** medical device recall 
 See [PRIVACY.md](./PRIVACY.md). All data stays inside Atlassian Forge KVS with `api.asUser()` user-scoped authorization and a single read-only public endpoint (`api.fda.gov`, `inScopeEUD: false`).
 
 
-#team project : Sanjana E (sanjanae349@gmail.com)
+#Team project : Sanjana E (sanjanae349@gmail.com)
                 Rakshitha R (rakshithag294@gmail.com)
